@@ -1,0 +1,29 @@
+stages:
+  - validate
+  - sync
+
+validate-list:
+  stage: validate
+  image: python:3.13
+  script:
+    - python3 -m unittest discover -s . -p "test_*.py" -v
+    - python3 ./sync_cloudflare.py validate --list ./list
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+sync-cloudflare:
+  stage: sync
+  image: python:3.13
+  resource_group: cloudflare-hackers-list
+  needs:
+    - job: validate-list
+  script:
+    - |
+      if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ] || [ -z "${CLOUDFLARE_LIST_ID:-}" ]; then
+        echo "ERROR: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and CLOUDFLARE_LIST_ID must be configured as Protected CI variables on the default branch." >&2
+        exit 1
+      fi
+    - python3 ./sync_cloudflare.py sync --list ./list
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "merge_request_event"'
